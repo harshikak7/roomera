@@ -5,11 +5,12 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Integer,
-    String
+    String,
+    false,
 )
 
 from sqlalchemy.orm import Mapped, mapped_column, relationship
-from app.db.base import Base 
+from app.db.base import Base
 
 class Student(Base):
     __tablename__="students"
@@ -42,6 +43,12 @@ class Student(Base):
     is_active: Mapped[bool] = mapped_column(
         Boolean, default=True, nullable=False
     )
+    eligible_for_hostel: Mapped[bool] = mapped_column(
+        Boolean,
+        default=False,
+        server_default=false(),
+        nullable=False,
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),
@@ -51,6 +58,15 @@ class Student(Base):
         back_populates="student",
         uselist=False,
         cascade="all, delete-orphan"
+    )
+    preferences: Mapped["StudentPreference | None"] = relationship(
+        back_populates="student",
+        uselist=False,
+        cascade="all, delete-orphan",
+    )
+    questionnaire_answers: Mapped[list["QuestionnaireAnswer"]] = relationship(
+        back_populates="student",
+        cascade="all, delete-orphan",
     )
 
 class RoomeraProfile(Base):
