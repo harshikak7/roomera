@@ -1,0 +1,102 @@
+
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+@import "tailwindcss";
+
+/* ========================================
+   ROOMERA — GLOBAL DESIGN TOKENS
+======================================== */
+
+@theme {
+  /* Typography */
+  --font-sans: "Plus Jakarta Sans", sans-serif;
+
+  --text-display: clamp(3.25rem, 8vw, 6.5rem);
+  --text-display--line-height: 1.04;
+  --text-page-title: clamp(2rem, 4vw, 3rem);
+  --text-page-title--line-height: 1.15;
+  --text-body: 1rem;
+  --text-body--line-height: 1.8;
+
+  /* Brand colors */
+  --color-cream: #FAF7F2;
+  --color-charcoal: #1C1B1A;
+  --color-muted: #5E5C58;
+
+  --color-marigold: #FACC15;
+  --color-marigold-hover: #F5C518;
+  --color-marigold-shadow: #D9A800;
+
+  /* Surfaces */
+  --color-sand: #F3E6D3;
+  --color-sand-deep: #EADBC8;
+  --color-roomera-white: #FFFFFF;
+  --color-roomera-border: #E8E2D9;
+
+  /* Feedback */
+  --color-roomera-error: #C2413B;
+  --color-roomera-success: #287A52;
+
+  /* Shared design values */
+  --radius-card: 1.75rem;
+  --radius-control: 0.875rem;
+}
+
+/* ========================================
+   GLOBAL BASE STYLES
+======================================== */
+
+@layer base {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
+  html {
+    min-width: 320px;
+    min-height: 100%;
+    scroll-behavior: smooth;
+    font-family: var(--font-sans);
+    background: var(--color-cream);
+    color: var(--color-charcoal);
+  }
+
+  body {
+    min-width: 320px;
+    min-height: 100vh;
+    margin: 0;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  button,
+  input,
+  textarea,
+  select {
+    font: inherit;
+  }
+
+  button {
+    cursor: pointer;
+  }
+
+  button:disabled {
+    cursor: not-allowed;
+  }
+
+  a {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  img,
+  svg {
+    display: block;
+    max-width: 100%;
+  }
+
+  ::selection {
+    background: var(--color-marigold);
+    color: var(--color-charcoal);
+  }
+}
