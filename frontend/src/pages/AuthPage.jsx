@@ -206,22 +206,22 @@ export default function AuthPage() {
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -bottom-48 -left-40 h-[500px] w-[500px] rounded-full bg-sand/60 blur-3xl"
+        className="pointer-events-none absolute -bottom-30 -left-40 h-[500px] w-[500px] rounded-full bg-sand/60 blur-3xl"
       />
 
-      <section className="relative z-10 w-full max-w-[460px]">
+      <section className="relative z-6 w-full max-w-[460px]">
 
-        <Link to="/" className="mb-9 flex justify-center">
+        <Link to="/" className="mb-4 flex justify-center">
           <span className="text-2xl font-extrabold tracking-[-0.07em] text-charcoal">
             roomera<span className="text-marigold-shadow">.</span>
           </span>
         </Link>
 
-        <div className="rounded-card border border-roomera-border/80 bg-roomera-white px-6 py-9 shadow-[0_24px_70px_rgba(28,27,26,0.07)] sm:px-11 sm:py-12">
+        <div className="rounded-card border border-roomera-border/80 bg-roomera-white px-8 py-9 shadow-[0_24px_70px_rgba(28,27,26,0.07)] sm:px-11 sm:py-8">
 
           {step === 'email' ? (
             <>
-              <div className="mb-8 text-center">
+              <div className="mb-6 text-center">
                 <p className="mb-3 text-xs font-bold uppercase tracking-[0.18em] text-marigold-shadow">
                   Your space starts here
                 </p>
@@ -230,12 +230,12 @@ export default function AuthPage() {
                   Welcome to Roomera.
                 </h1>
 
-                <p className="mx-auto mt-4 max-w-xs text-sm leading-7 text-muted">
+                <p className="mx-auto mt-4 max-w-md text-sm leading-7 text-muted">
                   A better roommate experience begins with finding people who live like you.
                 </p>
               </div>
 
-              <form onSubmit={handleRequestOtp} className="space-y-5">
+              <form onSubmit={handleRequestOtp} className="space-y-4">
                 <div>
                   <label
                     htmlFor="email"
