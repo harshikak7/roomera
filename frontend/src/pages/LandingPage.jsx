@@ -1,10 +1,10 @@
-
 import { Link } from 'react-router-dom'
+import Navbar from '../components/common/Navbar'
 
 export default function LandingPage() {
   return (
-    <main className="relative flex min-h-screen flex-col overflow-hidden bg-cream px-6 py-7 sm:px-10 lg:px-20">
-
+    <main className="relative flex min-h-screen flex-col overflow-hidden bg-cream px-6 py-7 sm:px-7 lg:px-20">
+<Navbar />
       {/* Background decoration */}
       <div
         aria-hidden="true"

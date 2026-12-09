@@ -9,7 +9,7 @@ import {
 import LandingPage from './pages/LandingPage'
 import AuthPage from './pages/AuthPage'
 import RegisterPage from './pages/RegisterPage'
-
+import DemoPage from './pages/DemoPage'
 function DashboardPlaceholder() {
   return (
     <main className="flex min-h-screen items-center justify-center bg-cream px-6">
@@ -25,30 +25,30 @@ function DashboardPlaceholder() {
   )
 }
 
-function DemoPlaceholder() {
-  return (
-    <main className="flex min-h-screen flex-col items-center justify-center bg-cream px-6 text-center">
-      <span className="text-3xl font-extrabold tracking-tight text-charcoal">
-        roomera<span className="text-marigold-shadow">.</span>
-      </span>
+// function DemoPlaceholder() {
+//   return (
+//     <main className="flex min-h-screen flex-col items-center justify-center bg-cream px-6 text-center">
+//       <span className="text-3xl font-extrabold tracking-tight text-charcoal">
+//         roomera<span className="text-marigold-shadow">.</span>
+//       </span>
 
-      <h1 className="mt-8 text-3xl font-extrabold text-charcoal">
-        The demo is coming next!
-      </h1>
+//       <h1 className="mt-8 text-3xl font-extrabold text-charcoal">
+//         The demo is coming next!
+//       </h1>
 
-      <p className="mt-3 max-w-md text-sm leading-7 text-muted">
-        We're preparing an interactive Roomera experience so you can explore how roommate matching works.
-      </p>
+//       <p className="mt-3 max-w-md text-sm leading-7 text-muted">
+//         We're preparing an interactive Roomera experience so you can explore how roommate matching works.
+//       </p>
 
-      <a
-        href="/"
-        className="mt-8 rounded-full bg-marigold px-7 py-3.5 font-bold text-charcoal transition hover:bg-marigold-hover"
-      >
-        Back to home
-      </a>
-    </main>
-  )
-}
+//       <a
+//         href="/"
+//         className="mt-8 rounded-full bg-marigold px-7 py-3.5 font-bold text-charcoal transition hover:bg-marigold-hover"
+//       >
+//         Back to home
+//       </a>
+//     </main>
+//   )
+// }
 
 export default function App() {
   return (
@@ -57,7 +57,7 @@ export default function App() {
         <Route path="/" element={<LandingPage />} />
         <Route path="/auth" element={<AuthPage />} />
         <Route path="/register" element={<RegisterPage />} />
-        <Route path="/demo" element={<DemoPlaceholder />} />
+        <Route path="/demo" element={<DemoPage />} />
         <Route path="/dashboard" element={<DashboardPlaceholder />} />
 
         <Route path="*" element={<Navigate to="/" replace />} />
