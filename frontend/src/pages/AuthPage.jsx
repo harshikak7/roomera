@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { requestOtp, verifyOtp } from '../services/authService'
-
+import { useAuth } from '../context/useAuth'
 const OTP_LENGTH = 6
 const RESEND_SECONDS = 60
 
@@ -28,6 +28,7 @@ function ErrorMessage({ message }) {
 
 export default function AuthPage() {
   const navigate = useNavigate()
+  const { refreshAuth } = useAuth()
   const otpRefs = useRef([])
 
   const [step, setStep] = useState('email')
@@ -99,7 +100,14 @@ export default function AuthPage() {
 
     try {
       await verifyOtp(challengeId, otpValue)
-      navigate('/dashboard', { replace: true })
+
+const authenticatedStudent = await refreshAuth()
+
+if (!authenticatedStudent) {
+  throw new Error('Unable to restore your session. Please try again.')
+}
+
+navigate('/dashboard', { replace: true })
     } catch (err) {
       setError(err.message)
       setOtp(Array(OTP_LENGTH).fill(''))

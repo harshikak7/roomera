@@ -10,56 +10,150 @@ import LandingPage from './pages/LandingPage'
 import AuthPage from './pages/AuthPage'
 import RegisterPage from './pages/RegisterPage'
 import DemoPage from './pages/DemoPage'
-function DashboardPlaceholder() {
+
+import ProtectedRoute from './routes/ProtectedRoute'
+import DashboardLayout from './components/dashboard/DashboardLayout'
+
+import OverviewPage from './pages/dashboard/OverviewPage.jsx'
+import DashboardSectionPage from './pages/dashboard/DashboardSectionPage.jsx'
+
+function DashboardPage({ title, description }) {
   return (
-    <main className="flex min-h-screen items-center justify-center bg-cream px-6">
-      <div className="w-full max-w-lg rounded-card border border-roomera-border bg-roomera-white p-10 text-center shadow-lg">
-        <h1 className="mb-3 text-3xl font-extrabold text-charcoal">
-          You're in!
-        </h1>
-        <p className="text-sm leading-7 text-muted">
-          Authentication was successful. Your Roomera dashboard will be built next.
-        </p>
-      </div>
-    </main>
+    <DashboardSectionPage
+      title={title}
+      description={description}
+    />
   )
 }
-
-// function DemoPlaceholder() {
-//   return (
-//     <main className="flex min-h-screen flex-col items-center justify-center bg-cream px-6 text-center">
-//       <span className="text-3xl font-extrabold tracking-tight text-charcoal">
-//         roomera<span className="text-marigold-shadow">.</span>
-//       </span>
-
-//       <h1 className="mt-8 text-3xl font-extrabold text-charcoal">
-//         The demo is coming next!
-//       </h1>
-
-//       <p className="mt-3 max-w-md text-sm leading-7 text-muted">
-//         We're preparing an interactive Roomera experience so you can explore how roommate matching works.
-//       </p>
-
-//       <a
-//         href="/"
-//         className="mt-8 rounded-full bg-marigold px-7 py-3.5 font-bold text-charcoal transition hover:bg-marigold-hover"
-//       >
-//         Back to home
-//       </a>
-//     </main>
-//   )
-// }
 
 export default function App() {
   return (
     <BrowserRouter>
       <Routes>
+        {/* Public routes */}
         <Route path="/" element={<LandingPage />} />
         <Route path="/auth" element={<AuthPage />} />
         <Route path="/register" element={<RegisterPage />} />
         <Route path="/demo" element={<DemoPage />} />
-        <Route path="/dashboard" element={<DashboardPlaceholder />} />
 
+        {/* Protected student routes */}
+        <Route element={<ProtectedRoute />}>
+          <Route path="/dashboard" element={<DashboardLayout />}>
+            <Route index element={<OverviewPage />} />
+
+            <Route
+              path="profile"
+              element={
+                <DashboardPage
+                  title="My Profile"
+                  description="Manage your personal details, introduction and roommate preferences."
+                />
+              }
+            />
+
+            <Route
+              path="discover"
+              element={
+                <DashboardPage
+                  title="Discover Roommates"
+                  description="Explore students who may be compatible with your lifestyle."
+                />
+              }
+            />
+
+            <Route
+              path="matches"
+              element={
+                <DashboardPage
+                  title="My Matches"
+                  description="View your connections and manage roommate confirmations."
+                />
+              }
+            />
+
+            <Route
+              path="chats"
+              element={
+                <DashboardPage
+                  title="Chats"
+                  description="Your conversations with potential roommates will appear here."
+                />
+              }
+            />
+
+            <Route
+              path="hostel"
+              element={
+                <DashboardPage
+                  title="Room & Allocation"
+                  description="View your hostel, room allocation and roommate details."
+                />
+              }
+            />
+
+            <Route
+              path="services"
+              element={
+                <DashboardPage
+                  title="My Services"
+                  description="Manage optional laundry and mess or catering services."
+                />
+              }
+            />
+
+            <Route
+              path="payments"
+              element={
+                <DashboardPage
+                  title="Payments & Billing"
+                  description="View service payments, subscription renewals and receipts."
+                />
+              }
+            />
+
+            <Route
+              path="maintenance"
+              element={
+                <DashboardPage
+                  title="Maintenance"
+                  description="Submit and track maintenance requests."
+                />
+              }
+            />
+
+            <Route
+              path="visits-leave"
+              element={
+                <DashboardPage
+                  title="Visits & Leave"
+                  description="Manage visitor requests and hostel leave applications."
+                />
+              }
+            />
+
+            <Route
+              path="announcements"
+              element={
+                <DashboardPage
+                  title="Announcements"
+                  description="Stay updated with important hostel notices and information."
+                />
+              }
+            />
+
+            <Route
+              path="settings"
+              element={
+                <DashboardPage
+                  title="Settings"
+                  description="Manage your Roomera account and preferences."
+                />
+              }
+            />
+          </Route>
+        </Route>
+
+        {/* Unknown routes */}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>
