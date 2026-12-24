@@ -17,6 +17,8 @@ import DashboardLayout from './components/dashboard/DashboardLayout'
 import OverviewPage from './pages/dashboard/OverviewPage.jsx'
 import DashboardSectionPage from './pages/dashboard/DashboardSectionPage.jsx'
 import OnboardingPage from './pages/dashboard/OnboardingPage.jsx'
+import ProfilePage from './pages/dashboard/ProfilePage.jsx'
+
 function DashboardPage({ title, description }) {
   return (
     <DashboardSectionPage
@@ -41,15 +43,7 @@ export default function App() {
           <Route path="/dashboard" element={<DashboardLayout />}>
             <Route index element={<OverviewPage />} />
 <Route path="onboarding" element={<OnboardingPage />} />
-            <Route
-              path="profile"
-              element={
-                <DashboardPage
-                  title="My Profile"
-                  description="Manage your personal details, introduction and roommate preferences."
-                />
-              }
-            />
+            <Route path="profile" element={<ProfilePage />} />
 
             <Route
               path="discover"
