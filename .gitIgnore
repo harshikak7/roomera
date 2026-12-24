@@ -27,3 +27,5 @@ uploads/
 .DS_Store
 *.dump
 *.backup
+
+backend_structure.txt
