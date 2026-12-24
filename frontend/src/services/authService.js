@@ -1,4 +1,3 @@
-
 const API_BASE = '/api/v1'
 
 function getCookie(name) {

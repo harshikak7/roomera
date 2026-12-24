@@ -2,7 +2,6 @@
 import { NavLink, useNavigate } from 'react-router-dom'
 import { useState } from 'react'
 import { useAuth } from '../../context/useAuth'
-
 const groups = [
   {
     title: 'MAIN MENU',
@@ -12,6 +11,7 @@ const groups = [
       { label: 'Discover Roommates', path: '/dashboard/discover', icon: '⌕' },
       { label: 'My Matches', path: '/dashboard/matches', icon: '♡' },
       { label: 'Chats', path: '/dashboard/chats', icon: '▤' },
+      {label: 'Onboarding', path: '/dashboard/onboarding', icon: '✎' },
     ],
   },
   {

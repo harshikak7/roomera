@@ -16,7 +16,7 @@ import DashboardLayout from './components/dashboard/DashboardLayout'
 
 import OverviewPage from './pages/dashboard/OverviewPage.jsx'
 import DashboardSectionPage from './pages/dashboard/DashboardSectionPage.jsx'
-
+import OnboardingPage from './pages/dashboard/OnboardingPage.jsx'
 function DashboardPage({ title, description }) {
   return (
     <DashboardSectionPage
@@ -40,7 +40,7 @@ export default function App() {
         <Route element={<ProtectedRoute />}>
           <Route path="/dashboard" element={<DashboardLayout />}>
             <Route index element={<OverviewPage />} />
-
+<Route path="onboarding" element={<OnboardingPage />} />
             <Route
               path="profile"
               element={
