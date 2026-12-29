@@ -1,32 +1,25 @@
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 
-import {
-  BrowserRouter,
-  Navigate,
-  Route,
-  Routes,
-} from 'react-router-dom'
+import LandingPage from "./pages/LandingPage";
+import AuthPage from "./pages/AuthPage";
+import RegisterPage from "./pages/RegisterPage";
+import DemoPage from "./pages/DemoPage";
 
-import LandingPage from './pages/LandingPage'
-import AuthPage from './pages/AuthPage'
-import RegisterPage from './pages/RegisterPage'
-import DemoPage from './pages/DemoPage'
+import ProtectedRoute from "./routes/ProtectedRoute";
+import DashboardLayout from "./components/dashboard/DashboardLayout";
 
-import ProtectedRoute from './routes/ProtectedRoute'
-import DashboardLayout from './components/dashboard/DashboardLayout'
+import OverviewPage from "./pages/dashboard/OverviewPage.jsx";
+import DashboardSectionPage from "./pages/dashboard/DashboardSectionPage.jsx";
+import OnboardingPage from "./pages/dashboard/OnboardingPage.jsx";
+import ProfilePage from "./pages/dashboard/ProfilePage.jsx";
+import DiscoverPage from "./pages/dashboard/DiscoverPage.jsx";
 
-import OverviewPage from './pages/dashboard/OverviewPage.jsx'
-import DashboardSectionPage from './pages/dashboard/DashboardSectionPage.jsx'
-import OnboardingPage from './pages/dashboard/OnboardingPage.jsx'
-import ProfilePage from './pages/dashboard/ProfilePage.jsx'
-import DiscoverPage from './pages/dashboard/DiscoverPage.jsx'
 
+import MatchesPage from './pages/dashboard/MatchesPage'
+import MatchDetailsPage from './pages/dashboard/MatchDetailsPage'
+import ChatsPage from './pages/dashboard/ChatsPage'
 function DashboardPage({ title, description }) {
-  return (
-    <DashboardSectionPage
-      title={title}
-      description={description}
-    />
-  )
+  return <DashboardSectionPage title={title} description={description} />;
 }
 
 export default function App() {
@@ -43,30 +36,16 @@ export default function App() {
         <Route element={<ProtectedRoute />}>
           <Route path="/dashboard" element={<DashboardLayout />}>
             <Route index element={<OverviewPage />} />
-<Route path="onboarding" element={<OnboardingPage />} />
+            <Route path="onboarding" element={<OnboardingPage />} />
             <Route path="profile" element={<ProfilePage />} />
 
-           <Route path="discover" element={<DiscoverPage />} />
+            <Route path="discover" element={<DiscoverPage />} />
 
-            <Route
-              path="matches"
-              element={
-                <DashboardPage
-                  title="My Matches"
-                  description="View your connections and manage roommate confirmations."
-                />
-              }
-            />
+            <Route path="matches" element={<MatchesPage />} />
+<Route path="matches/:matchId" element={<MatchDetailsPage />} />
 
-            <Route
-              path="chats"
-              element={
-                <DashboardPage
-                  title="Chats"
-                  description="Your conversations with potential roommates will appear here."
-                />
-              }
-            />
+<Route path="chats" element={<ChatsPage />} />
+<Route path="chats/:studentId" element={<ChatsPage />} />
 
             <Route
               path="hostel"
@@ -144,5 +123,5 @@ export default function App() {
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>
-  )
+  );
 }

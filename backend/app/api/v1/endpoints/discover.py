@@ -419,3 +419,170 @@ def get_roommate_matches(
         matches=results,
         total=len(results),
     )
+
+QUESTION_LABELS = {
+    "sleep_schedule": "Sleep schedule",
+    "cleanliness": "Cleanliness",
+    "noise_tolerance": "Noise tolerance",
+    "study_environment": "Study environment",
+    "personal_space": "Personal space",
+    "guests": "Guests",
+    "social_style": "Social style",
+}
+
+
+def build_match_comparison(current_student, other_student):
+
+    current_answers = {
+        answer.question_key: answer.answer_value
+        for answer in current_student.questionnaire_answers
+    }
+
+    other_answers = {
+        answer.question_key: answer.answer_value
+        for answer in other_student.questionnaire_answers
+    }
+
+    comparisons = []
+
+    for key, label in QUESTION_LABELS.items():
+
+        mine = current_answers.get(key)
+        theirs = other_answers.get(key)
+
+        if mine is None or theirs is None:
+            continue
+
+        comparisons.append({
+            "key": key,
+            "label": label,
+            "my_answer": mine,
+            "their_answer": theirs,
+            "same": mine == theirs,
+        })
+
+    my_preferences = current_student.preferences
+    their_preferences = other_student.preferences
+
+    preference_fields = [
+        ("ac_preference", "AC preference"),
+        ("sharing_preference", "Room sharing"),
+        ("laundry_preference", "Laundry"),
+        ("mess_preference", "Mess preference"),
+        ("budget_period", "Budget period"),
+    ]
+
+    preferences = []
+
+    for field, label in preference_fields:
+
+        mine = getattr(my_preferences, field, None)
+        theirs = getattr(their_preferences, field, None)
+
+        if mine is None or theirs is None:
+            continue
+
+        preferences.append({
+            "label": label,
+            "my_answer": str(mine),
+            "their_answer": str(theirs),
+            "same": mine == theirs,
+        })
+
+    # Compare budgets only when both use the same period.
+    if (
+        my_preferences.budget_max is not None
+        and their_preferences.budget_max is not None
+        and my_preferences.budget_period
+        == their_preferences.budget_period
+    ):
+        preferences.append({
+            "label": "Maximum budget",
+            "my_answer": str(my_preferences.budget_max),
+            "their_answer": str(their_preferences.budget_max),
+            "same": (
+                my_preferences.budget_max
+                == their_preferences.budget_max
+            ),
+        })
+
+    return {
+        "questions": comparisons,
+        "preferences": preferences,
+    }
+
+
+@router.get("/matches/{match_id}/details")
+def get_match_details(
+    match_id: int,
+    current_student: Student = Depends(get_current_student),
+    db: Session = Depends(get_db),
+):
+
+    match = db.scalar(
+        select(RoommateMatch).where(
+            RoommateMatch.id == match_id,
+            RoommateMatch.status == "active",
+            or_(
+                RoommateMatch.student_low_id == current_student.id,
+                RoommateMatch.student_high_id == current_student.id,
+            ),
+        )
+    )
+
+    if not match:
+        raise HTTPException(
+            status_code=404,
+            detail="Active match not found.",
+        )
+
+    other_id = (
+        match.student_high_id
+        if match.student_low_id == current_student.id
+        else match.student_low_id
+    )
+
+    current = load_student_with_details(
+        db,
+        current_student.id,
+    )
+
+    other = load_student_with_details(
+        db,
+        other_id,
+    )
+
+    if not current or not other:
+        raise HTTPException(404, "Student details not found.")
+
+    comparison = build_match_comparison(
+        current,
+        other,
+    )
+
+    compatibility = calculate_compatibility(
+        current,
+        other,
+    )
+
+    return {
+        "match_id": match.id,
+        "student": {
+            "id": other.id,
+            "full_name": other.full_name,
+            "gender": other.gender,
+            "course": other.course,
+            "academic_year": other.academic_year,
+            "bio": other.profile.bio if other.profile else None,
+            "avatar_key": (
+                other.profile.avatar_key if other.profile else None
+            ),
+            "interests": (
+                other.profile.interests if other.profile else None
+            ),
+        },
+        "compatibility_score": compatibility["score"],
+        "compatibility_label": compatibility["label"],
+        "compatibility_reasons": compatibility["reasons"],
+        "comparison": comparison,
+    }

@@ -7,6 +7,7 @@ from app.models.roommate_interaction import (
     RoommateInteraction,
     RoommateMatch,
 )
+from app.models.chat import ChatConversation, ChatMessage
 
 __all__ = [
     "Student",
@@ -18,4 +19,6 @@ __all__ = [
     "RegistrationRequest",
     "RoommateInteraction",
     "RoommateMatch",
+    "ChatConversation",
+    "ChatMessage",
 ]
