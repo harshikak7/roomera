@@ -14,10 +14,13 @@ import OnboardingPage from "./pages/dashboard/OnboardingPage.jsx";
 import ProfilePage from "./pages/dashboard/ProfilePage.jsx";
 import DiscoverPage from "./pages/dashboard/DiscoverPage.jsx";
 
+import MatchesPage from "./pages/dashboard/MatchesPage";
+import MatchDetailsPage from "./pages/dashboard/MatchDetailsPage";
+import ChatsPage from "./pages/dashboard/ChatsPage";
 
-import MatchesPage from './pages/dashboard/MatchesPage'
-import MatchDetailsPage from './pages/dashboard/MatchDetailsPage'
-import ChatsPage from './pages/dashboard/ChatsPage'
+import AdminDashboardPage from "./pages/admin/AdminDashboardPage";
+import AdminModerationPage from "./pages/admin/AdminModerationPage";
+
 function DashboardPage({ title, description }) {
   return <DashboardSectionPage title={title} description={description} />;
 }
@@ -42,10 +45,10 @@ export default function App() {
             <Route path="discover" element={<DiscoverPage />} />
 
             <Route path="matches" element={<MatchesPage />} />
-<Route path="matches/:matchId" element={<MatchDetailsPage />} />
+            <Route path="matches/:matchId" element={<MatchDetailsPage />} />
 
-<Route path="chats" element={<ChatsPage />} />
-<Route path="chats/:studentId" element={<ChatsPage />} />
+            <Route path="chats" element={<ChatsPage />} />
+            <Route path="chats/:studentId" element={<ChatsPage />} />
 
             <Route
               path="hostel"
@@ -121,6 +124,10 @@ export default function App() {
 
         {/* Unknown routes */}
         <Route path="*" element={<Navigate to="/" replace />} />
+        
+        <Route path="/admin" element={<AdminDashboardPage />} />
+<Route path="/admin/moderation" element={<AdminModerationPage />} />
+
       </Routes>
     </BrowserRouter>
   );
