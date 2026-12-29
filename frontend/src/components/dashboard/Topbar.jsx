@@ -13,6 +13,7 @@ const pageNames = {
   '/dashboard/payments': 'Payments & Billing',
   '/dashboard/maintenance': 'Maintenance',
   '/dashboard/visits-leave': 'Visits & Leave',
+  '/dashboard/onboarding': 'Complete Profile',
   '/dashboard/announcements': 'Announcements',
   '/dashboard/settings': 'Settings',
 }

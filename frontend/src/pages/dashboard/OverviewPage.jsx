@@ -151,12 +151,12 @@ export default function OverviewPage() {
                 </div>
 
                 <Link
-                  to={profileComplete ? '/dashboard/profile' : '/dashboard/profile'}
-                  className="mt-7 inline-flex w-fit items-center gap-3 rounded-full bg-marigold px-6 py-3.5 text-sm font-extrabold text-charcoal shadow-[0_3px_0_var(--color-marigold-shadow)] transition hover:-translate-y-0.5 hover:bg-marigold-hover"
-                >
-                  {profileComplete ? 'Continue your setup' : 'Complete your profile'}
-                  <span>→</span>
-                </Link>
+  to="/dashboard/onboarding"
+  className="mt-7 inline-flex w-fit items-center gap-3 rounded-full bg-marigold px-6 py-3.5 text-sm font-extrabold text-charcoal shadow-[0_3px_0_var(--color-marigold-shadow)] transition hover:-translate-y-0.5 hover:bg-marigold-hover"
+>
+  {profileComplete ? 'Continue your setup' : 'Complete your profile'}
+  <span>→</span>
+</Link>
               </div>
 
               <div className="rounded-card bg-cream p-5 sm:p-6">

@@ -18,6 +18,7 @@ import OverviewPage from './pages/dashboard/OverviewPage.jsx'
 import DashboardSectionPage from './pages/dashboard/DashboardSectionPage.jsx'
 import OnboardingPage from './pages/dashboard/OnboardingPage.jsx'
 import ProfilePage from './pages/dashboard/ProfilePage.jsx'
+import DiscoverPage from './pages/dashboard/DiscoverPage.jsx'
 
 function DashboardPage({ title, description }) {
   return (
@@ -45,15 +46,7 @@ export default function App() {
 <Route path="onboarding" element={<OnboardingPage />} />
             <Route path="profile" element={<ProfilePage />} />
 
-            <Route
-              path="discover"
-              element={
-                <DashboardPage
-                  title="Discover Roommates"
-                  description="Explore students who may be compatible with your lifestyle."
-                />
-              }
-            />
+           <Route path="discover" element={<DiscoverPage />} />
 
             <Route
               path="matches"

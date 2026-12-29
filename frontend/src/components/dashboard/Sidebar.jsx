@@ -11,7 +11,7 @@ const groups = [
       { label: 'Discover Roommates', path: '/dashboard/discover', icon: '⌕' },
       { label: 'My Matches', path: '/dashboard/matches', icon: '♡' },
       { label: 'Chats', path: '/dashboard/chats', icon: '▤' },
-      {label: 'Onboarding', path: '/dashboard/onboarding', icon: '✎' },
+      { label: 'Complete Profile', path: '/dashboard/onboarding', icon: '✎' },
     ],
   },
   {

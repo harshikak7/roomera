@@ -1,0 +1,1692 @@
+﻿
+===== backend/app/models/student.py =====
+from datetime import datetime, timezone
+
+from sqlalchemy import (
+    Boolean,
+    DateTime,
+    ForeignKey,
+    Integer,
+    String,
+    false,
+)
+
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+from app.db.base import Base
+
+class Student(Base):
+    __tablename__="students"
+
+    id: Mapped[int]=mapped_column(
+        Integer, primary_key=True, index=False
+    )
+
+    student_code: Mapped[str]=mapped_column(
+        String(50), unique=True, nullable=False
+    )
+
+    institutional_email: Mapped[str]=mapped_column(
+        String(100), unique=True, nullable=False
+    )
+
+    full_name: Mapped[str]=mapped_column(
+        String(150), nullable=False
+    )
+
+    gender:Mapped[str]=mapped_column(
+        String(20), nullable=False
+    )
+    course: Mapped[str] = mapped_column(
+        String(100), nullable=False
+    )
+    academic_year: Mapped[int] = mapped_column(
+        Integer, nullable=False
+    )
+    is_active: Mapped[bool] = mapped_column(
+        Boolean, default=True, nullable=False
+    )
+    eligible_for_hostel: Mapped[bool] = mapped_column(
+        Boolean,
+        default=False,
+        server_default=false(),
+        nullable=False,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        nullable=False
+    )
+    profile: Mapped["RoomeraProfile | None"] = relationship(
+        back_populates="student",
+        uselist=False,
+        cascade="all, delete-orphan"
+    )
+    preferences: Mapped["StudentPreference | None"] = relationship(
+        back_populates="student",
+        uselist=False,
+        cascade="all, delete-orphan",
+    )
+    questionnaire_answers: Mapped[list["QuestionnaireAnswer"]] = relationship(
+        back_populates="student",
+        cascade="all, delete-orphan",
+    )
+
+class RoomeraProfile(Base):
+    __tablename__="roomera_profiles"
+
+    id: Mapped[int] = mapped_column(
+        Integer, primary_key=True
+    )
+    student_id: Mapped[int] = mapped_column(
+        ForeignKey("students.id", ondelete="CASCADE"),
+        unique=True,
+        nullable=False,
+    )
+    bio: Mapped[str | None] = mapped_column(
+        String(500), nullable=True
+    )
+    avatar_key: Mapped[str | None] = mapped_column(
+        String(100), nullable=True
+    )
+    interests: Mapped[str | None] = mapped_column(
+        String(500), nullable=True
+    )
+
+    student: Mapped["Student"] = relationship(
+        back_populates="profile"
+    )
+
+
+===== backend/app/api/v1/endpoints/discover.py =====
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy import func, or_, select
+from sqlalchemy.orm import Session, selectinload
+
+from app.api.dependencies import get_current_student
+from app.db.session import get_db
+from app.models.student import Student
+from app.models.roommate_interaction import (
+    RoommateInteraction,
+    RoommateMatch,
+)
+from app.schemas.discover import (
+    RoommateCandidateResponse,
+    RoommateDiscoveryResponse,
+)
+from app.schemas.roommate_interaction import (
+    RoommateInteractionCreate,
+    RoommateInteractionResponse,
+    RoommateMatchesResponse,
+    RoommateMatchResponse,
+    RoommateMatchStudentResponse,
+)
+from app.services.compatibility import calculate_compatibility
+
+
+router = APIRouter(prefix="/discover", tags=["Discover"])
+
+REQUIRED_QUESTION_KEYS = {
+    "sleep_schedule",
+    "cleanliness",
+    "noise_tolerance",
+    "study_environment",
+    "personal_space",
+    "guests",
+    "social_style",
+}
+
+
+def has_completed_onboarding(student: Student) -> bool:
+    profile = student.profile
+    preferences = student.preferences
+
+    profile_complete = bool(
+        profile
+        and profile.bio
+        and profile.bio.strip()
+    )
+
+    preferences_complete = preferences is not None
+
+    answered_keys = {
+        answer.question_key
+        for answer in student.questionnaire_answers
+    }
+
+    answers_complete = REQUIRED_QUESTION_KEYS.issubset(
+        answered_keys
+    )
+
+    return (
+        profile_complete
+        and preferences_complete
+        and answers_complete
+    )
+
+
+def load_student_with_details(db: Session, student_id: int):
+    return db.scalar(
+        select(Student)
+        .options(
+            selectinload(Student.profile),
+            selectinload(Student.preferences),
+            selectinload(Student.questionnaire_answers),
+        )
+        .where(Student.id == student_id)
+    )
+
+
+def get_match_pair(first_id: int, second_id: int):
+    return min(first_id, second_id), max(first_id, second_id)
+
+
+def get_candidate_response(candidate, compatibility):
+    profile = candidate.profile
+
+    return RoommateCandidateResponse(
+        id=candidate.id,
+        full_name=candidate.full_name,
+        gender=candidate.gender,
+        course=candidate.course,
+        academic_year=candidate.academic_year,
+        bio=profile.bio if profile else None,
+        avatar_key=profile.avatar_key if profile else None,
+        interests=profile.interests if profile else None,
+        compatibility_score=compatibility["score"],
+        compatibility_label=compatibility["label"],
+        compatibility_reasons=compatibility["reasons"],
+    )
+
+
+@router.get(
+    "/roommates",
+    response_model=RoommateDiscoveryResponse,
+)
+def discover_roommates(
+    search: str | None = Query(default=None, max_length=100),
+    limit: int = Query(default=12, ge=1, le=30),
+    offset: int = Query(default=0, ge=0),
+    student: Student = Depends(get_current_student),
+    db: Session = Depends(get_db),
+):
+    current_student = load_student_with_details(
+        db,
+        student.id,
+    )
+
+    if not current_student or not has_completed_onboarding(
+        current_student
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Complete your profile, living preferences, and all lifestyle questions before discovering roommates.",
+        )
+
+    # Students already liked or passed by the current user.
+    interacted_ids = select(
+        RoommateInteraction.target_student_id
+    ).where(
+        RoommateInteraction.actor_student_id
+        == current_student.id
+    )
+
+    candidates_query = (
+        select(Student)
+        .options(
+            selectinload(Student.profile),
+            selectinload(Student.preferences),
+            selectinload(Student.questionnaire_answers),
+        )
+        .where(
+            Student.id != current_student.id,
+            Student.is_active.is_(True),
+            Student.eligible_for_hostel.is_(True),
+            func.lower(Student.gender)
+            == current_student.gender.strip().lower(),
+            ~Student.id.in_(interacted_ids),
+        )
+    )
+
+    if search and search.strip():
+        search_term = f"%{search.strip()}%"
+
+        candidates_query = candidates_query.where(
+            or_(
+                Student.full_name.ilike(search_term),
+                Student.course.ilike(search_term),
+            )
+        )
+
+    candidates = db.scalars(candidates_query).all()
+
+    ranked_candidates = []
+
+    for candidate in candidates:
+        if not has_completed_onboarding(candidate):
+            continue
+
+        compatibility = calculate_compatibility(
+            current_student,
+            candidate,
+        )
+
+        ranked_candidates.append(
+            (candidate, compatibility)
+        )
+
+    ranked_candidates.sort(
+        key=lambda item: (
+            item[1]["score"] is None,
+            -(item[1]["score"] or 0),
+            item[0].full_name.lower(),
+        )
+    )
+
+    total = len(ranked_candidates)
+    page = ranked_candidates[offset:offset + limit]
+
+    results = [
+        get_candidate_response(candidate, compatibility)
+        for candidate, compatibility in page
+    ]
+
+    return RoommateDiscoveryResponse(
+        candidates=results,
+        total=total,
+        limit=limit,
+        offset=offset,
+        has_more=offset + len(results) < total,
+    )
+
+
+@router.post(
+    "/interactions",
+    response_model=RoommateInteractionResponse,
+)
+def create_roommate_interaction(
+    payload: RoommateInteractionCreate,
+    student: Student = Depends(get_current_student),
+    db: Session = Depends(get_db),
+):
+    current_student = load_student_with_details(
+        db,
+        student.id,
+    )
+
+    if not current_student or not has_completed_onboarding(
+        current_student
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Complete your onboarding before interacting with roommates.",
+        )
+
+    if payload.target_student_id == current_student.id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="You cannot interact with your own profile.",
+        )
+
+    target = load_student_with_details(
+        db,
+        payload.target_student_id,
+    )
+
+    if (
+        not target
+        or not target.is_active
+        or not target.eligible_for_hostel
+        or target.gender.strip().lower()
+        != current_student.gender.strip().lower()
+        or not has_completed_onboarding(target)
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="This student is not available for roommate discovery.",
+        )
+
+    interaction = db.scalar(
+        select(RoommateInteraction).where(
+            RoommateInteraction.actor_student_id
+            == current_student.id,
+            RoommateInteraction.target_student_id
+            == target.id,
+        )
+    )
+
+    if interaction:
+        # A repeated swipe does not create duplicate records.
+        # Allow a changed decision to update the existing interaction.
+        interaction.action = payload.action
+    else:
+        interaction = RoommateInteraction(
+            actor_student_id=current_student.id,
+            target_student_id=target.id,
+            action=payload.action,
+        )
+        db.add(interaction)
+
+    db.flush()
+
+    matched = False
+    match_id = None
+
+    if payload.action == "like":
+        reciprocal_like = db.scalar(
+            select(RoommateInteraction).where(
+                RoommateInteraction.actor_student_id
+                == target.id,
+                RoommateInteraction.target_student_id
+                == current_student.id,
+                RoommateInteraction.action == "like",
+            )
+        )
+
+        if reciprocal_like:
+            low_id, high_id = get_match_pair(
+                current_student.id,
+                target.id,
+            )
+
+            existing_match = db.scalar(
+                select(RoommateMatch).where(
+                    RoommateMatch.student_low_id == low_id,
+                    RoommateMatch.student_high_id == high_id,
+                )
+            )
+
+            if existing_match:
+                existing_match.status = "active"
+                match_id = existing_match.id
+            else:
+                new_match = RoommateMatch(
+                    student_low_id=low_id,
+                    student_high_id=high_id,
+                    status="active",
+                )
+                db.add(new_match)
+                db.flush()
+                match_id = new_match.id
+
+            matched = True
+
+    db.commit()
+
+    if matched:
+        return RoommateInteractionResponse(
+            action=payload.action,
+            matched=True,
+            match_id=match_id,
+            message="It's a match! You both liked each other.",
+        )
+
+    message = (
+        "Profile passed."
+        if payload.action == "pass"
+        else "Like saved. You'll match if they like you too."
+    )
+
+    return RoommateInteractionResponse(
+        action=payload.action,
+        matched=False,
+        match_id=None,
+        message=message,
+    )
+
+
+@router.get(
+    "/matches",
+    response_model=RoommateMatchesResponse,
+)
+def get_roommate_matches(
+    student: Student = Depends(get_current_student),
+    db: Session = Depends(get_db),
+):
+    match_query = (
+        select(RoommateMatch)
+        .where(
+            or_(
+                RoommateMatch.student_low_id == student.id,
+                RoommateMatch.student_high_id == student.id,
+            ),
+            RoommateMatch.status == "active",
+        )
+        .order_by(RoommateMatch.created_at.desc())
+    )
+
+    matches = db.scalars(match_query).all()
+
+    results = []
+
+    for match in matches:
+        other_student_id = (
+            match.student_high_id
+            if match.student_low_id == student.id
+            else match.student_low_id
+        )
+
+        other_student = load_student_with_details(
+            db,
+            other_student_id,
+        )
+
+        if not other_student:
+            continue
+
+        profile = other_student.profile
+
+        results.append(
+            RoommateMatchResponse(
+                id=match.id,
+                status=match.status,
+                created_at=match.created_at.isoformat(),
+                student=RoommateMatchStudentResponse(
+                    id=other_student.id,
+                    full_name=other_student.full_name,
+                    course=other_student.course,
+                    academic_year=other_student.academic_year,
+                    bio=profile.bio if profile else None,
+                    avatar_key=profile.avatar_key if profile else None,
+                    interests=profile.interests if profile else None,
+                ),
+            )
+        )
+
+    return RoommateMatchesResponse(
+        matches=results,
+        total=len(results),
+    )
+
+
+===== backend/app/models/roommate_interaction.py =====
+from datetime import datetime, timezone
+
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Integer,
+    String,
+    UniqueConstraint,
+)
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.db.base import Base
+
+
+class RoommateInteraction(Base):
+    __tablename__ = "roommate_interactions"
+
+    __table_args__ = (
+        UniqueConstraint(
+            "actor_student_id",
+            "target_student_id",
+            name="uq_roommate_interaction_pair",
+        ),
+        CheckConstraint(
+            "actor_student_id != target_student_id",
+            name="ck_roommate_interaction_not_self",
+        ),
+        CheckConstraint(
+            "action IN ('like', 'pass')",
+            name="ck_roommate_interaction_action",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(
+        Integer,
+        primary_key=True,
+    )
+
+    actor_student_id: Mapped[int] = mapped_column(
+        ForeignKey("students.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+
+    target_student_id: Mapped[int] = mapped_column(
+        ForeignKey("students.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+
+    action: Mapped[str] = mapped_column(
+        String(10),
+        nullable=False,
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
+
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
+
+
+class RoommateMatch(Base):
+    __tablename__ = "roommate_matches"
+
+    __table_args__ = (
+        UniqueConstraint(
+            "student_low_id",
+            "student_high_id",
+            name="uq_roommate_match_pair",
+        ),
+        CheckConstraint(
+            "student_low_id < student_high_id",
+            name="ck_roommate_match_order",
+        ),
+        CheckConstraint(
+            "status IN ('active', 'unmatched', 'confirmed')",
+            name="ck_roommate_match_status",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(
+        Integer,
+        primary_key=True,
+    )
+
+    student_low_id: Mapped[int] = mapped_column(
+        ForeignKey("students.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+
+    student_high_id: Mapped[int] = mapped_column(
+        ForeignKey("students.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+
+    status: Mapped[str] = mapped_column(
+        String(20),
+        default="active",
+        nullable=False,
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
+
+
+===== backend/app/schemas/discover.py =====
+
+from pydantic import BaseModel
+
+
+class RoommateCandidateResponse(BaseModel):
+    id: int
+    full_name: str
+    gender: str
+    course: str
+    academic_year: int
+
+    bio: str | None
+    avatar_key: str | None
+    interests: str | None
+
+    compatibility_score: int | None
+    compatibility_label: str
+    compatibility_reasons: list[str]
+
+
+class RoommateDiscoveryResponse(BaseModel):
+    candidates: list[RoommateCandidateResponse]
+    total: int
+    limit: int
+    offset: int
+    has_more: bool
+
+
+
+===== backend/app/services/compatibility_service.py (NOT FOUND) =====
+===== backend/app/api/v1/router.py =====
+
+from fastapi import APIRouter
+
+from app.api.v1.endpoints.auth import router as auth_router
+from app.api.v1.endpoints.students import router as students_router
+from app.api.v1.endpoints.registration import router as registration_router
+from app.api.v1.endpoints.discover import router as discover_router
+
+api_router = APIRouter()
+
+api_router.include_router(auth_router)
+api_router.include_router(students_router)
+api_router.include_router(registration_router)
+api_router.include_router(discover_router)
+
+
+
+===== frontend/src/pages/dashboard/DiscoverPage.jsx =====
+
+import { useCallback, useEffect, useRef, useState } from 'react'
+import {
+  Search,
+  Users,
+  UserRound,
+  Sparkles,
+  Leaf,
+  BookOpen,
+  Music2,
+  Coffee,
+  Headphones,
+  Heart,
+  X,
+  RefreshCw,
+  LayoutGrid,
+  Layers,
+  ArrowRight,
+  RotateCcw,
+} from 'lucide-react'
+
+import {
+  getRoommateCandidates,
+  submitRoommateInteraction,
+} from '../../services/discoverService'
+
+const PAGE_SIZE = 12
+
+const avatarOptions = {
+  minimal: {
+    icon: Sparkles,
+    background: 'bg-[#F3E6D3]',
+    color: 'text-[#8B6B32]',
+  },
+  nature: {
+    icon: Leaf,
+    background: 'bg-[#E2EFE5]',
+    color: 'text-[#477A55]',
+  },
+  reader: {
+    icon: BookOpen,
+    background: 'bg-[#E8E5F4]',
+    color: 'text-[#6B5D9B]',
+  },
+  music: {
+    icon: Music2,
+    background: 'bg-[#F5E4E8]',
+    color: 'text-[#A45E72]',
+  },
+  coffee: {
+    icon: Coffee,
+    background: 'bg-[#F1E5D9]',
+    color: 'text-[#8B6347]',
+  },
+  chill: {
+    icon: Headphones,
+    background: 'bg-[#E1EBF2]',
+    color: 'text-[#547A96]',
+  },
+}
+
+function getInitials(name = '') {
+  return (
+    name
+      .trim()
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase())
+      .join('') || 'S'
+  )
+}
+
+function Compatibility({ score, label, reasons = [] }) {
+  const hasScore = score !== null && score !== undefined
+
+  return (
+    <div className="rounded-xl border border-[#EEE8DD] bg-[#FCFAF6] p-3">
+      <div className="flex items-center justify-between gap-3">
+        <div>
+          <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#999187]">
+            Lifestyle compatibility
+          </p>
+          <p className="mt-1 text-sm font-bold text-charcoal">
+            {label || 'Compatibility'}
+          </p>
+        </div>
+
+        {hasScore ? (
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border-[3px] border-[#D9A800] text-sm font-extrabold text-charcoal">
+            {score}%
+          </div>
+        ) : (
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#F3E6D3] text-[#8B6B32]">
+            <Users size={18} />
+          </div>
+        )}
+      </div>
+
+      {reasons?.length > 0 && (
+        <div className="mt-3 flex flex-wrap gap-1.5">
+          {reasons.slice(0, 4).map((reason) => (
+            <span
+              key={reason}
+              className="rounded-full border border-[#E8E2D9] bg-white px-2.5 py-1 text-[10px] font-medium text-[#68635B]"
+            >
+              {reason}
+            </span>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function StudentAvatar({ candidate, size = 'large' }) {
+  const avatar = avatarOptions[candidate.avatar_key] || avatarOptions.minimal
+  const AvatarIcon = avatar.icon
+
+  const dimensions =
+    size === 'large' ? 'h-20 w-20 text-2xl' : 'h-12 w-12 text-base'
+
+  return (
+    <div
+      className={`flex shrink-0 items-center justify-center rounded-full ${dimensions} ${avatar.background} ${avatar.color}`}
+    >
+      <span className="font-bold">
+        {getInitials(candidate.full_name)}
+      </span>
+      <span className="sr-only">
+        <AvatarIcon />
+      </span>
+    </div>
+  )
+}
+
+function RoommateCard({ candidate, onPointerDown, onPointerUp, onPointerCancel, dragOffset = 0, swipeLabel = '' }) {
+  return (
+    <article
+      onPointerDown={onPointerDown}
+      onPointerUp={onPointerUp}
+      onPointerCancel={onPointerCancel}
+      style={{
+        transform: `translateX(${dragOffset}px) rotate(${dragOffset * 0.035}deg)`,
+        transition: dragOffset === 0 ? 'transform 180ms ease' : 'none',
+        touchAction: 'pan-y',
+      }}
+      className="relative mx-auto w-full max-w-[440px] select-none overflow-hidden rounded-2xl border border-[#E8E2D9] bg-white shadow-[0_8px_30px_rgba(45,36,20,0.06)]"
+    >
+      {swipeLabel && (
+        <div
+          className={`absolute left-5 top-5 z-10 rounded-lg border-2 px-3 py-1.5 text-sm font-extrabold uppercase tracking-wider ${
+            swipeLabel === 'LIKE'
+              ? 'rotate-[-12deg] border-[#287A52] bg-white/95 text-[#287A52]'
+              : 'rotate-[12deg] border-[#C2413B] bg-white/95 text-[#C2413B]'
+          }`}
+        >
+          {swipeLabel}
+        </div>
+      )}
+
+      <div className="bg-[#F7F2E9] px-6 pb-5 pt-7">
+        <div className="flex items-center justify-between">
+          <span className="rounded-full border border-[#E8DCC7] bg-white/70 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.12em] text-[#80652F]">
+            Roommate profile
+          </span>
+          <span className="text-[10px] font-semibold text-[#928878]">
+            #{candidate.id}
+          </span>
+        </div>
+
+        <div className="mt-6 flex flex-col items-center text-center">
+          <StudentAvatar candidate={candidate} />
+
+          <h3 className="mt-3 text-xl font-extrabold tracking-tight text-charcoal">
+            {candidate.full_name}
+          </h3>
+
+          <p className="mt-1 text-xs text-[#777168]">
+            {candidate.course || 'Course not specified'}
+            {candidate.academic_year
+              ? ` Â· Year ${candidate.academic_year}`
+              : ''}
+          </p>
+        </div>
+      </div>
+
+      <div className="space-y-4 p-5">
+        <div>
+          <p className="mb-1.5 text-[10px] font-bold uppercase tracking-[0.12em] text-[#999187]">
+            A little about me
+          </p>
+          <p className="text-sm leading-6 text-[#68635B]">
+            {candidate.bio || 'This student has not added an introduction yet.'}
+          </p>
+        </div>
+
+        {candidate.interests && (
+          <div>
+            <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.12em] text-[#999187]">
+              Interests
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {candidate.interests.split(',').map((interest) => (
+                <span
+                  key={interest.trim()}
+                  className="rounded-full bg-[#F7F4EE] px-3 py-1.5 text-[11px] font-medium text-[#68635B]"
+                >
+                  {interest.trim()}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <Compatibility
+          score={candidate.compatibility_score}
+          label={candidate.compatibility_label}
+          reasons={candidate.compatibility_reasons}
+        />
+
+        <p className="text-center text-[10px] text-[#AAA297]">
+          Swipe right if you would like to connect.
+        </p>
+      </div>
+    </article>
+  )
+}
+
+function GridCard({ candidate, onAction, busyId }) {
+  const isBusy = busyId === candidate.id
+
+  return (
+    <article className="flex flex-col rounded-xl border border-[#E8E2D9] bg-white p-4 transition-colors hover:border-[#D4C6A7]">
+      <div className="flex items-center gap-3">
+        <StudentAvatar candidate={candidate} size="small" />
+
+        <div className="min-w-0 flex-1">
+          <h3 className="truncate text-sm font-bold text-charcoal">
+            {candidate.full_name}
+          </h3>
+          <p className="mt-1 text-[11px] text-[#777168]">
+            {candidate.course || 'Course not specified'}
+          </p>
+          <p className="mt-1 text-[10px] text-[#A09A90]">
+            {candidate.academic_year
+              ? `Academic year ${candidate.academic_year}`
+              : 'Academic year not specified'}
+          </p>
+        </div>
+      </div>
+
+      <p className="mt-4 line-clamp-3 min-h-[60px] text-xs leading-5 text-[#68635B]">
+        {candidate.bio || 'No introduction added yet.'}
+      </p>
+
+      {candidate.interests && (
+        <p className="mt-2 line-clamp-2 text-[11px] text-[#777168]">
+          <span className="font-semibold text-charcoal">Interests: </span>
+          {candidate.interests}
+        </p>
+      )}
+
+      <div className="mt-4">
+        <Compatibility
+          score={candidate.compatibility_score}
+          label={candidate.compatibility_label}
+          reasons={candidate.compatibility_reasons}
+        />
+      </div>
+
+      <div className="mt-4 flex gap-2">
+        <button
+          type="button"
+          disabled={isBusy}
+          onClick={() => onAction(candidate, 'pass')}
+          className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-[#E8E2D9] py-2.5 text-xs font-semibold text-[#777168] hover:bg-[#F8F5F0] disabled:opacity-50"
+        >
+          <X size={14} />
+          Pass
+        </button>
+
+        <button
+          type="button"
+          disabled={isBusy}
+          onClick={() => onAction(candidate, 'like')}
+          className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-charcoal py-2.5 text-xs font-semibold text-white hover:bg-[#38352F] disabled:opacity-50"
+        >
+          <Heart size={14} />
+          Like
+        </button>
+      </div>
+    </article>
+  )
+}
+
+function LoadingCards() {
+  return (
+    <div className="mx-auto max-w-[440px] animate-pulse overflow-hidden rounded-2xl border border-[#E8E2D9] bg-white">
+      <div className="flex h-52 flex-col items-center justify-center bg-[#F7F2E9]">
+        <div className="h-20 w-20 rounded-full bg-[#EAE2D4]" />
+        <div className="mt-4 h-4 w-36 rounded bg-[#EAE2D4]" />
+        <div className="mt-2 h-3 w-24 rounded bg-[#EAE2D4]" />
+      </div>
+      <div className="space-y-4 p-5">
+        <div className="h-3 w-24 rounded bg-[#F0ECE5]" />
+        <div className="h-12 rounded bg-[#F8F5F0]" />
+        <div className="h-20 rounded bg-[#F8F5F0]" />
+      </div>
+    </div>
+  )
+}
+
+export default function DiscoverPage() {
+  const [searchInput, setSearchInput] = useState('')
+  const [search, setSearch] = useState('')
+  const [candidates, setCandidates] = useState([])
+  const [total, setTotal] = useState(0)
+  const [offset, setOffset] = useState(0)
+  const [hasMore, setHasMore] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [loadingMore, setLoadingMore] = useState(false)
+  const [error, setError] = useState('')
+  const [actionError, setActionError] = useState('')
+  const [busyId, setBusyId] = useState(null)
+  const [view, setView] = useState('swipe')
+  const [matchNotice, setMatchNotice] = useState(null)
+  const [dragOffset, setDragOffset] = useState(0)
+
+  const pointerStart = useRef(null)
+  const requestId = useRef(0)
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setSearch(searchInput.trim())
+    }, 350)
+
+    return () => clearTimeout(timer)
+  }, [searchInput])
+
+  const loadCandidates = useCallback(async (reset = false) => {
+    const currentRequest = ++requestId.current
+
+    if (reset) {
+      setLoading(true)
+      setCandidates([])
+      setOffset(0)
+      setHasMore(false)
+      setError('')
+    } else {
+      setLoadingMore(true)
+    }
+
+    try {
+      const nextOffset = reset ? 0 : offset + PAGE_SIZE
+
+      const data = await getRoommateCandidates({
+        search,
+        limit: PAGE_SIZE,
+        offset: nextOffset,
+      })
+
+      if (currentRequest !== requestId.current) return
+
+      const newCandidates = data.candidates || []
+
+      setCandidates((current) =>
+        reset ? newCandidates : [...current, ...newCandidates],
+      )
+      setOffset(nextOffset)
+      setTotal(data.total || 0)
+      setHasMore(Boolean(data.has_more))
+      setError('')
+    } catch (err) {
+      if (currentRequest !== requestId.current) return
+
+      setError(err.message || 'Unable to load roommate suggestions.')
+      if (reset) setCandidates([])
+    } finally {
+      if (currentRequest === requestId.current) {
+        setLoading(false)
+        setLoadingMore(false)
+      }
+    }
+  }, [search, offset])
+
+  useEffect(() => {
+    loadCandidates(true)
+  }, [search])
+
+  const currentCandidate = candidates[0]
+
+  async function handleAction(candidate, action) {
+    if (!candidate || busyId !== null) return
+
+    setBusyId(candidate.id)
+    setActionError('')
+    setMatchNotice(null)
+
+    try {
+      const result = await submitRoommateInteraction({
+        targetStudentId: candidate.id,
+        action,
+      })
+
+      setCandidates((current) =>
+        current.filter((item) => item.id !== candidate.id),
+      )
+
+      const matched = Boolean(
+        result.matched ??
+        result.is_match ??
+        result.match_created ??
+        result.is_mutual_match,
+      )
+
+      if (matched) {
+        setMatchNotice({
+          name: candidate.full_name,
+          id: candidate.id,
+        })
+      }
+    } catch (err) {
+      setActionError(err.message || 'Could not save your response.')
+    } finally {
+      setBusyId(null)
+      setDragOffset(0)
+    }
+  }
+
+  function handlePointerDown(event) {
+    if (busyId !== null) return
+
+    pointerStart.current = {
+      x: event.clientX,
+      y: event.clientY,
+    }
+  }
+
+  function handlePointerUp(event) {
+    if (!pointerStart.current || busyId !== null) return
+
+    const difference = event.clientX - pointerStart.current.x
+    pointerStart.current = null
+
+    if (difference > 90) {
+      handleAction(currentCandidate, 'like')
+    } else if (difference < -90) {
+      handleAction(currentCandidate, 'pass')
+    }
+
+    setDragOffset(0)
+  }
+
+  function handlePointerCancel() {
+    pointerStart.current = null
+    setDragOffset(0)
+  }
+
+  function handlePointerMove(event) {
+    if (!pointerStart.current || busyId !== null) return
+
+    const difference = event.clientX - pointerStart.current.x
+    setDragOffset(Math.max(-130, Math.min(130, difference)))
+  }
+
+  function clearSearch() {
+    setSearchInput('')
+    setSearch('')
+  }
+
+  const viewedCount = Math.max(0, total - candidates.length)
+
+  return (
+    <div className="mx-auto max-w-[1250px] space-y-6 pb-10">
+      <section>
+        <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#A17C00]">
+          FIND YOUR ROOMMATE
+        </p>
+
+        <div className="mt-2 flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 className="text-2xl font-extrabold tracking-tight text-charcoal sm:text-3xl">
+              Discover people like you.
+            </h2>
+            <p className="mt-2 max-w-xl text-sm leading-6 text-[#777168]">
+              Find someone whose everyday habits and lifestyle match yours.
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2 rounded-lg border border-[#E8E2D9] bg-white px-3 py-2">
+            <Users size={16} className="text-[#8B6B32]" />
+            <span className="text-xs font-semibold text-charcoal">
+              {loading ? 'Loading...' : `${total} students`}
+            </span>
+          </div>
+        </div>
+      </section>
+
+      <section className="flex flex-col gap-3 sm:flex-row">
+        <div className="relative flex-1">
+          <Search
+            size={17}
+            className="absolute left-4 top-1/2 -translate-y-1/2 text-[#999187]"
+          />
+          <input
+            type="search"
+            value={searchInput}
+            onChange={(event) => setSearchInput(event.target.value)}
+            placeholder="Search by student name or course..."
+            className="w-full rounded-xl border border-[#E8E2D9] bg-white py-3 pl-11 pr-4 text-sm text-charcoal outline-none transition focus:border-[#B28A00]"
+          />
+        </div>
+
+        <div className="flex gap-2">
+          {searchInput && (
+            <button
+              type="button"
+              onClick={clearSearch}
+              className="rounded-xl border border-[#E8E2D9] bg-white px-4 py-3 text-xs font-semibold text-[#68635B] hover:bg-[#F8F5F0]"
+            >
+              Clear
+            </button>
+          )}
+
+          <div className="flex rounded-xl border border-[#E8E2D9] bg-white p-1">
+            <button
+              type="button"
+              onClick={() => setView('swipe')}
+              title="Swipe view"
+              aria-label="Swipe view"
+              className={`flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold ${
+                view === 'swipe'
+                  ? 'bg-charcoal text-white'
+                  : 'text-[#777168] hover:bg-[#F8F5F0]'
+              }`}
+            >
+              <Layers size={14} />
+              Swipe
+            </button>
+            <button
+              type="button"
+              onClick={() => setView('grid')}
+              title="Grid view"
+              aria-label="Grid view"
+              className={`flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold ${
+                view === 'grid'
+                  ? 'bg-charcoal text-white'
+                  : 'text-[#777168] hover:bg-[#F8F5F0]'
+              }`}
+            >
+              <LayoutGrid size={14} />
+              Grid
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#777168]">
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-[#F3E6D3] px-3 py-1.5 font-semibold text-[#765A27]">
+          <Sparkles size={12} />
+          Lifestyle-based suggestions
+        </span>
+        <span className="rounded-full border border-[#E8E2D9] bg-white px-3 py-1.5">
+          Same-gender matching
+        </span>
+        <span className="rounded-full border border-[#E8E2D9] bg-white px-3 py-1.5">
+          Active hostel students
+        </span>
+      </div>
+
+      {matchNotice && (
+        <div className="flex items-center gap-3 rounded-xl border border-[#CFE3D4] bg-[#F0F7F1] p-4">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#DCEFE0] text-[#287A52]">
+            <Heart size={17} />
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-bold text-[#286442]">
+              It's a match!
+            </p>
+            <p className="mt-0.5 text-xs text-[#547A60]">
+              You and {matchNotice.name} liked each other.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setMatchNotice(null)}
+            className="rounded-lg p-2 text-[#547A60] hover:bg-white"
+            aria-label="Dismiss match notification"
+          >
+            <X size={16} />
+          </button>
+        </div>
+      )}
+
+      {actionError && (
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-[#EBCBC7] bg-white p-3">
+          <p className="text-xs text-[#B33A32]">{actionError}</p>
+          <button
+            type="button"
+            onClick={() => setActionError('')}
+            className="text-[#B33A32]"
+            aria-label="Dismiss error"
+          >
+            <X size={15} />
+          </button>
+        </div>
+      )}
+
+      {loading ? (
+        <LoadingCards />
+      ) : error ? (
+        <div className="rounded-xl border border-[#EBCBC7] bg-white px-5 py-10 text-center">
+          <p className="text-sm font-bold text-[#B33A32]">
+            Could not load students
+          </p>
+          <p className="mx-auto mt-2 max-w-md text-xs leading-5 text-[#777168]">
+            {error}
+          </p>
+          <button
+            type="button"
+            onClick={() => loadCandidates(true)}
+            className="mt-5 inline-flex items-center gap-2 rounded-lg bg-charcoal px-4 py-2.5 text-xs font-semibold text-white"
+          >
+            <RefreshCw size={13} />
+            Try again
+          </button>
+        </div>
+      ) : candidates.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-[#D9D1C5] bg-white px-5 py-14 text-center">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#F3E6D3] text-[#8B6B32]">
+            <UserRound size={21} />
+          </div>
+          <h3 className="mt-4 text-base font-bold text-charcoal">
+            {search ? 'No students found' : 'You have seen everyone!'}
+          </h3>
+          <p className="mx-auto mt-2 max-w-md text-xs leading-5 text-[#777168]">
+            {search
+              ? 'Try a different name or course.'
+              : 'There are no more roommate suggestions to show right now.'}
+          </p>
+          <div className="mt-5 flex flex-wrap justify-center gap-2">
+            {search && (
+              <button
+                type="button"
+                onClick={clearSearch}
+                className="rounded-lg border border-[#E8E2D9] px-4 py-2.5 text-xs font-semibold text-charcoal"
+              >
+                Clear search
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => loadCandidates(true)}
+              className="inline-flex items-center gap-2 rounded-lg bg-charcoal px-4 py-2.5 text-xs font-semibold text-white"
+            >
+              <RotateCcw size={13} />
+              Refresh suggestions
+            </button>
+          </div>
+        </div>
+      ) : view === 'swipe' ? (
+        <section>
+          <div className="mb-4 flex items-center justify-between">
+            <p className="text-xs text-[#777168]">
+              <span className="font-bold text-charcoal">
+                {candidates.length}
+              </span>{' '}
+              profiles in this stack
+            </p>
+            <p className="text-[10px] text-[#999187]">
+              {total} available
+            </p>
+          </div>
+
+          {currentCandidate && (
+            <div className="mx-auto max-w-[440px]">
+              <div
+                onPointerDown={handlePointerDown}
+                onPointerMove={handlePointerMove}
+                onPointerUp={handlePointerUp}
+                onPointerCancel={handlePointerCancel}
+              >
+                <RoommateCard
+                  candidate={currentCandidate}
+                  dragOffset={dragOffset}
+                  swipeLabel={
+                    dragOffset > 35
+                      ? 'LIKE'
+                      : dragOffset < -35
+                        ? 'PASS'
+                        : ''
+                  }
+                />
+              </div>
+
+              <div className="mt-5 flex items-center justify-center gap-5">
+                <button
+                  type="button"
+                  disabled={busyId !== null}
+                  onClick={() => handleAction(currentCandidate, 'pass')}
+                  aria-label="Pass on this student"
+                  className="flex h-14 w-14 items-center justify-center rounded-full border border-[#E8D3D0] bg-white text-[#C45D53] shadow-sm transition hover:bg-[#FBF1EF] disabled:opacity-50"
+                >
+                  <X size={25} strokeWidth={2.2} />
+                </button>
+
+                <button
+                  type="button"
+                  disabled={busyId !== null}
+                  onClick={() => handleAction(currentCandidate, 'like')}
+                  aria-label="Like this student"
+                  className="flex h-16 w-16 items-center justify-center rounded-full bg-[#D9A800] text-white shadow-sm transition hover:bg-[#BD9200] disabled:opacity-50"
+                >
+                  <Heart size={27} fill="currentColor" />
+                </button>
+              </div>
+
+              <p className="mt-3 text-center text-[10px] text-[#AAA297]">
+                {busyId !== null
+                  ? 'Saving your response...'
+                  : 'Pass or like using the buttons, or swipe the card.'}
+              </p>
+            </div>
+          )}
+
+          {candidates.length <= 3 && hasMore && (
+            <div className="mt-6 text-center">
+              <button
+                type="button"
+                disabled={loadingMore}
+                onClick={() => loadCandidates(false)}
+                className="inline-flex items-center gap-2 rounded-lg border border-[#E8E2D9] bg-white px-4 py-2.5 text-xs font-semibold text-charcoal hover:bg-[#F8F5F0] disabled:opacity-50"
+              >
+                {loadingMore ? 'Loading...' : 'Load more profiles'}
+                <ArrowRight size={14} />
+              </button>
+            </div>
+          )}
+        </section>
+      ) : (
+        <section>
+          <div className="mb-4 flex items-center justify-between">
+            <p className="text-xs text-[#777168]">
+              Showing{' '}
+              <span className="font-bold text-charcoal">
+                {candidates.length}
+              </span>{' '}
+              profiles
+            </p>
+          </div>
+
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {candidates.map((candidate) => (
+              <GridCard
+                key={candidate.id}
+                candidate={candidate}
+                onAction={handleAction}
+                busyId={busyId}
+              />
+            ))}
+          </div>
+
+          {hasMore && (
+            <div className="mt-6 text-center">
+              <button
+                type="button"
+                disabled={loadingMore}
+                onClick={() => loadCandidates(false)}
+                className="inline-flex items-center gap-2 rounded-lg border border-[#E8E2D9] bg-white px-4 py-2.5 text-xs font-semibold text-charcoal hover:bg-[#F8F5F0] disabled:opacity-50"
+              >
+                {loadingMore ? 'Loading...' : 'Load more'}
+                <ArrowRight size={14} />
+              </button>
+            </div>
+          )}
+        </section>
+      )}
+    </div>
+  )
+}
+
+
+
+===== frontend/src/services/discoverService.js =====
+
+const API_BASE = '/api/v1'
+
+function getCsrfToken() {
+  const cookie = document.cookie
+    .split('; ')
+    .find((item) => item.startsWith('roomera_csrf='))
+
+  return cookie ? decodeURIComponent(cookie.split('=').slice(1).join('=')) : ''
+}
+
+async function handleResponse(response, fallbackMessage) {
+  const data = await response.json().catch(() => ({}))
+
+  if (!response.ok) {
+    const detail = Array.isArray(data.detail)
+      ? data.detail.map((item) => item.msg).join(', ')
+      : data.detail
+
+    throw new Error(detail || fallbackMessage)
+  }
+
+  return data
+}
+
+export async function getRoommateCandidates({
+  search = '',
+  limit = 12,
+  offset = 0,
+} = {}) {
+  const params = new URLSearchParams({
+    limit: String(limit),
+    offset: String(offset),
+  })
+
+  if (search.trim()) {
+    params.set('search', search.trim())
+  }
+
+  const response = await fetch(
+    `${API_BASE}/discover/roommates?${params.toString()}`,
+    {
+      method: 'GET',
+      credentials: 'include',
+    },
+  )
+
+  return handleResponse(
+    response,
+    'Unable to load roommate suggestions.',
+  )
+}
+
+export async function submitRoommateInteraction({
+  targetStudentId,
+  action,
+}) {
+  const csrfToken = getCsrfToken()
+
+  if (!csrfToken) {
+    throw new Error('Security token missing. Please refresh the page and try again.')
+  }
+
+  const response = await fetch(`${API_BASE}/discover/interactions`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-CSRF-Token': csrfToken,
+    },
+    body: JSON.stringify({
+      target_student_id: targetStudentId,
+      action,
+    }),
+  })
+
+  return handleResponse(
+    response,
+    'Unable to save your response. Please try again.',
+  )
+}
+
+
+
+===== frontend/src/pages/dashboard/MatchesPage.jsx (NOT FOUND) =====
+===== frontend/src/App.jsx =====
+
+import {
+  BrowserRouter,
+  Navigate,
+  Route,
+  Routes,
+} from 'react-router-dom'
+
+import LandingPage from './pages/LandingPage'
+import AuthPage from './pages/AuthPage'
+import RegisterPage from './pages/RegisterPage'
+import DemoPage from './pages/DemoPage'
+
+import ProtectedRoute from './routes/ProtectedRoute'
+import DashboardLayout from './components/dashboard/DashboardLayout'
+
+import OverviewPage from './pages/dashboard/OverviewPage.jsx'
+import DashboardSectionPage from './pages/dashboard/DashboardSectionPage.jsx'
+import OnboardingPage from './pages/dashboard/OnboardingPage.jsx'
+import ProfilePage from './pages/dashboard/ProfilePage.jsx'
+import DiscoverPage from './pages/dashboard/DiscoverPage.jsx'
+
+function DashboardPage({ title, description }) {
+  return (
+    <DashboardSectionPage
+      title={title}
+      description={description}
+    />
+  )
+}
+
+export default function App() {
+  return (
+    <BrowserRouter>
+      <Routes>
+        {/* Public routes */}
+        <Route path="/" element={<LandingPage />} />
+        <Route path="/auth" element={<AuthPage />} />
+        <Route path="/register" element={<RegisterPage />} />
+        <Route path="/demo" element={<DemoPage />} />
+
+        {/* Protected student routes */}
+        <Route element={<ProtectedRoute />}>
+          <Route path="/dashboard" element={<DashboardLayout />}>
+            <Route index element={<OverviewPage />} />
+<Route path="onboarding" element={<OnboardingPage />} />
+            <Route path="profile" element={<ProfilePage />} />
+
+           <Route path="discover" element={<DiscoverPage />} />
+
+            <Route
+              path="matches"
+              element={
+                <DashboardPage
+                  title="My Matches"
+                  description="View your connections and manage roommate confirmations."
+                />
+              }
+            />
+
+            <Route
+              path="chats"
+              element={
+                <DashboardPage
+                  title="Chats"
+                  description="Your conversations with potential roommates will appear here."
+                />
+              }
+            />
+
+            <Route
+              path="hostel"
+              element={
+                <DashboardPage
+                  title="Room & Allocation"
+                  description="View your hostel, room allocation and roommate details."
+                />
+              }
+            />
+
+            <Route
+              path="services"
+              element={
+                <DashboardPage
+                  title="My Services"
+                  description="Manage optional laundry and mess or catering services."
+                />
+              }
+            />
+
+            <Route
+              path="payments"
+              element={
+                <DashboardPage
+                  title="Payments & Billing"
+                  description="View service payments, subscription renewals and receipts."
+                />
+              }
+            />
+
+            <Route
+              path="maintenance"
+              element={
+                <DashboardPage
+                  title="Maintenance"
+                  description="Submit and track maintenance requests."
+                />
+              }
+            />
+
+            <Route
+              path="visits-leave"
+              element={
+                <DashboardPage
+                  title="Visits & Leave"
+                  description="Manage visitor requests and hostel leave applications."
+                />
+              }
+            />
+
+            <Route
+              path="announcements"
+              element={
+                <DashboardPage
+                  title="Announcements"
+                  description="Stay updated with important hostel notices and information."
+                />
+              }
+            />
+
+            <Route
+              path="settings"
+              element={
+                <DashboardPage
+                  title="Settings"
+                  description="Manage your Roomera account and preferences."
+                />
+              }
+            />
+          </Route>
+        </Route>
+
+        {/* Unknown routes */}
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </BrowserRouter>
+  )
+}
+
+
+
+===== DATABASE SCHEMA =====
