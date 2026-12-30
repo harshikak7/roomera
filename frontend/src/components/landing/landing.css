@@ -1,0 +1,65 @@
+/* Hallmark · v2.0.0 · genre: playful · theme: design.md (locked) · redesign: full · shape: custom, one building · job: sign up · hero: Stage · nav: edge-aligned, glass on scroll · footer: mast · posture: Committed, marigold is the building · copy: verbatim (owner's brief) */
+/* Hallmark · pre-emit critique: P4 H4 E4 S5 R4 V4 · weakest: E, hand-drawn scenes need checking at every width */
+/* Hallmark · waive 26b · guard: no control on this page can be disabled · every landing control is a link, a radio or the menu button */
+
+/* Landing page only. Rules are scoped to .landing; the :root names are prefixed lp-. */
+
+:root {
+  /* Illustration colours. Skin and hair, plus two tones already used on /demo. */
+  --lp-skin-a: #b9794f;
+  --lp-skin-b: #8a5636;
+  --lp-hair-a: #2e211a;
+  --lp-hair-b: #17120f;
+  --lp-sky: #d7e1e8;
+  --lp-sage: #dce5d4;
+}
+
+html:has(.landing),
+html:has(.landing) body {
+  overflow-x: clip;
+}
+
+/* Sections reached from the navbar stop below the fixed bar. */
+.landing [data-anchor] {
+  scroll-margin-top: 5.5rem;
+}
+
+.landing :is(h1, h2, h3) {
+  overflow-wrap: break-word;
+  min-width: 0;
+  text-wrap: balance;
+}
+
+.landing p {
+  text-wrap: pretty;
+}
+
+.landing :focus-visible {
+  outline: 2px solid var(--color-charcoal);
+  outline-offset: 4px;
+}
+
+.landing .lp-dark :focus-visible {
+  outline-color: var(--color-marigold);
+}
+
+/* One entrance: the two students lean into their windows, once. */
+@keyframes lp-lean-in {
+  from {
+    transform: translateY(5rem);
+  }
+}
+
+.landing .lp-lean-in {
+  animation: lp-lean-in 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html:has(.landing) {
+    scroll-behavior: auto;
+  }
+
+  .landing .lp-lean-in {
+    animation: none;
+  }
+}
