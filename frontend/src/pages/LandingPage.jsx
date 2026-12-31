@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import DemoSection from '../components/landing/DemoSection'
 import HeroSection from '../components/landing/HeroSection'
 import LandingCTASection from '../components/landing/LandingCTASection'
 import LandingFooter from '../components/landing/LandingFooter'
@@ -33,6 +34,7 @@ export default function LandingPage() {
       <main id="main" tabIndex={-1} className="outline-none">
         <HeroSection />
         <RoommateIntroSection />
+        <DemoSection />
         <StudentServicesSection />
         <LandingCTASection />
       </main>

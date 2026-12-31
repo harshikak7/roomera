@@ -33,9 +33,9 @@ const questions = [
 
 export default function RoomTryout() {
   const [answers, setAnswers] = useState({
-    rhythm: 'late',
-    space: 'relaxed',
-    sound: 'lively',
+    rhythm: 'early',
+    space: 'tidy',
+    sound: 'quiet',
   })
 
   const [first, second, third] = questions.map(
@@ -47,7 +47,7 @@ export default function RoomTryout() {
   const quiet = answers.sound === 'quiet'
 
   return (
-    <div className="grid items-center gap-8 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:gap-14">
+    <div className="grid items-center gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-14">
       <RoomPreview
         early={early}
         tidy={tidy}
@@ -84,7 +84,7 @@ export default function RoomTryout() {
         ))}
 
         <p role="status" className="text-lg font-bold leading-7 text-charcoal">
-          You’d suit someone who {first}, {second} and {third}.
+          You’d share well with someone who {first}, {second} and {third}.
         </p>
         <p className="mt-2 text-sm leading-6 text-muted">
           Just a taste of the real quiz. Nothing here is saved.

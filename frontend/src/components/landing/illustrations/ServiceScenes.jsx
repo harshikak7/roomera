@@ -27,7 +27,7 @@ export function LostAndFoundScene() {
       {/* ID card */}
       <path d="M234 198L250 246L266 198" fill="none" strokeWidth="7" className="stroke-roomera-error" />
       <rect x="220" y="244" width="60" height="74" rx="7" className="fill-roomera-white" />
-      <circle cx="250" cy="270" r="12" className="fill-[var(--lp-skin-b)]" />
+      <circle cx="250" cy="270" r="12" className="fill-[var(--lp-skin)]" />
       <path d="M230 304Q250 278 270 304Z" className="fill-roomera-success" />
       {/* Headphones */}
       <path d="M350 288C346 244 366 226 382 226C398 226 418 244 414 288" fill="none" strokeWidth="9" className="stroke-charcoal" />
@@ -72,13 +72,13 @@ export function LaundryScene() {
 export function MessScene() {
   return (
     <svg viewBox="0 0 600 380" aria-hidden="true" className="block h-auto w-full">
-      <rect width="600" height="380" className="fill-roomera-error" />
+      <rect width="600" height="380" className="fill-[var(--lp-sage)]" />
       <rect y="344" width="600" height="36" className="fill-sand-deep" />
       {/* Lamps */}
-      <path d="M150 0V46M300 0V30M450 0V46" strokeWidth="4" className="stroke-cream" />
+      <path d="M150 0V46M300 0V30M450 0V46" strokeWidth="4" className="stroke-charcoal" />
       <path d="M116 78Q120 46 150 46Q180 46 184 78ZM266 62Q270 30 300 30Q330 30 334 62ZM416 78Q420 46 450 46Q480 46 484 78Z" className="fill-marigold" />
       {/* Steam and pot */}
-      <path d="M118 158Q106 142 118 128T118 100M152 158Q140 142 152 128T152 100" fill="none" strokeWidth="7" strokeLinecap="round" className="stroke-cream" />
+      <path d="M118 158Q106 142 118 128T118 100M152 158Q140 142 152 128T152 100" fill="none" strokeWidth="7" strokeLinecap="round" className="stroke-muted" />
       <rect x="70" y="180" width="130" height="80" rx="12" className="fill-charcoal" />
       <rect x="60" y="170" width="150" height="16" rx="8" className="fill-muted" />
       <path d="M58 212H70M200 212H212" strokeWidth="10" strokeLinecap="round" className="stroke-muted" />

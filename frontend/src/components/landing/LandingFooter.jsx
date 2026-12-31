@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { AUTH_PATH, SERVICES_ID, sectionLinks } from './sections'
+import { AUTH_PATH, DEMO_PATH, SERVICES_ID, sectionLinks } from './sections'
 
 const linkClass =
   'inline-flex min-h-11 items-center whitespace-nowrap font-medium text-charcoal decoration-marigold-shadow decoration-2 underline-offset-4 hover:underline'
@@ -25,6 +25,7 @@ export default function LandingFooter() {
             {sectionLinks.map(({ id, label }) => (
               <li key={id}><a href={`#${id}`} className={linkClass}>{label}</a></li>
             ))}
+            <li><Link to={DEMO_PATH} className={linkClass}>Interactive demo</Link></li>
             <li><Link to={AUTH_PATH} className={linkClass}>Login</Link></li>
           </ul>
         </nav>

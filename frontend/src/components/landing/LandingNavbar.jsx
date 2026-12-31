@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Menu, X } from 'lucide-react'
-import { AUTH_PATH, sectionLinks } from './sections'
+import { AUTH_PATH, DEMO_PATH, sectionLinks } from './sections'
 
 function useScrolled(sentinelRef) {
   const [scrolled, setScrolled] = useState(false)
@@ -46,6 +46,12 @@ function useActiveSection() {
 
   return active
 }
+
+const linkClass =
+  'flex min-h-11 items-center whitespace-nowrap text-sm font-semibold text-charcoal decoration-marigold-shadow decoration-2 underline-offset-8 hover:underline aria-[current]:underline'
+
+const menuLinkClass =
+  'flex min-h-16 items-center border-b border-roomera-border text-2xl font-extrabold tracking-[-0.03em] text-charcoal last:border-b-0'
 
 export default function LandingNavbar() {
   const [menuOpen, setMenuOpen] = useState(false)
@@ -98,18 +104,19 @@ export default function LandingNavbar() {
             roomera<span className="text-marigold-shadow">.</span>
           </Link>
 
-          <div className="flex items-center gap-2 md:gap-8">
-            <nav aria-label="Main" className="hidden items-center gap-8 md:flex">
+          <div className="flex items-center gap-2 md:gap-6 lg:gap-8">
+            <nav aria-label="Main" className="hidden items-center gap-6 md:flex lg:gap-8">
               {sectionLinks.map(({ id, label }) => (
                 <a
                   key={id}
                   href={`#${id}`}
                   aria-current={active === id ? 'true' : undefined}
-                  className="flex min-h-11 items-center whitespace-nowrap text-sm font-semibold text-charcoal decoration-marigold-shadow decoration-2 underline-offset-8 hover:underline aria-[current]:underline"
+                  className={linkClass}
                 >
                   {label}
                 </a>
               ))}
+              <Link to={DEMO_PATH} className={linkClass}>Try the demo</Link>
             </nav>
 
             <Link
@@ -144,11 +151,12 @@ export default function LandingNavbar() {
                 key={id}
                 href={`#${id}`}
                 onClick={closeMenu}
-                className="flex min-h-16 items-center border-b border-roomera-border text-2xl font-extrabold tracking-[-0.03em] text-charcoal last:border-b-0"
+                className={menuLinkClass}
               >
                 {label}
               </a>
             ))}
+            <Link to={DEMO_PATH} className={menuLinkClass}>Try the demo</Link>
           </nav>
         )}
       </header>
